@@ -1,6 +1,7 @@
 const userModel = require("../models/user.model");
 const jwt = require("jsonwebtoken");
 const emailService = require("../services/email.service");
+const tokenBlackListModel = require("../models/blackList.model");
 
 exports.userRegister = async (req, res) => {
   try {
@@ -68,6 +69,31 @@ exports.userLogin = async (req, res) => {
     res
       .status(200)
       .json({ user: userObj, message: "User logged in successfully" });
+  } catch (error) {
+    res.status(500).json({ message: "Server error", error: error.message });
+  }
+};
+
+exports.userLogout = async (req, res) => {
+  try {
+    const token = req.cookies.token || req.headers.authorization?.split(" ")[1];
+    if (!token) {
+      return res.status(400).json({ message: "Token is required for logout" });
+    }
+
+    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const blackListEntry = new tokenBlackListModel({
+      token,
+      expiresAt: new Date(decoded.exp * 1000),
+    });
+    await blackListEntry.save();
+    res.clearCookie("token", {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+    });
+
+    res.status(200).json({ message: "User logged out successfully" });
   } catch (error) {
     res.status(500).json({ message: "Server error", error: error.message });
   }
